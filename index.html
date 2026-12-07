@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resume Builder – fill in the rows, get a PDF</title>
+  <meta name="description" content="Free resume builder for students. Pick a template, fill in the rows, download a clean PDF. Everything happens in your browser; nothing is uploaded.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Cpath d='M20 14h18l8 8v28H20z' fill='%23fff'/%3E%3Cpath d='M26 30h14M26 37h14M26 44h9' stroke='%234f46e5' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="26" height="26"><path d="M20 12h18l8 8v32H20z" fill="#fff"/><path d="M26 30h14M26 37h14M26 44h9" stroke="#4f46e5" stroke-width="3" stroke-linecap="round"/></svg>
+      </span>
+      <div>
+        <h1>Resume Builder</h1>
+        <p>Fill in the rows, get a PDF. Runs in your browser; nothing is uploaded.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <details class="menu" id="menu-example">
+        <summary class="btn ghost">Load example</summary>
+        <div class="menu-list">
+          <button type="button" data-example="it">IT student</button>
+          <button type="button" data-example="creative">Creative student</button>
+        </div>
+      </details>
+      <button type="button" class="btn ghost" id="btn-export" title="Save your answers as a file so you can continue later">Save data</button>
+      <button type="button" class="btn ghost" id="btn-import" title="Load answers you saved earlier">Open data</button>
+      <button type="button" class="btn ghost" id="btn-reset">Clear</button>
+      <button type="button" class="btn primary" id="btn-download">Download PDF</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="form" id="form" aria-label="Resume form"></section>
+
+    <aside class="preview" aria-label="PDF preview">
+      <div class="preview-bar">
+        <span id="preview-status" class="status">Preview updates as you type</span>
+        <span class="preview-actions">
+          <button type="button" class="btn small ghost" id="btn-open">Open in new tab</button>
+          <button type="button" class="btn small primary" id="btn-download-2">Download PDF</button>
+        </span>
+      </div>
+      <div id="preview-warn" class="warn" hidden></div>
+      <div class="frame-wrap">
+        <iframe id="preview-frame" title="Resume PDF preview"></iframe>
+        <div id="preview-empty" class="preview-empty">Start typing and your resume appears here.</div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="mobile-bar">
+    <button type="button" class="btn ghost" id="btn-open-2">Preview</button>
+    <button type="button" class="btn primary" id="btn-download-3">Download PDF</button>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <input type="file" id="file-import" accept="application/json,.json" hidden>
+
+  <noscript><p style="padding:2rem">This tool needs JavaScript to build your PDF in the browser.</p></noscript>
+
+  <script src="lib/jspdf.umd.min.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/templates.js"></script>
+  <script src="js/sample.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
