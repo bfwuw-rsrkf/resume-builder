@@ -59,6 +59,28 @@
     <button type="button" class="btn primary" id="btn-download-3">Download PDF</button>
   </div>
 
+  <!-- Full-screen preview used on phones (pages are drawn with pdf.js) -->
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+    <div class="sheet-bar">
+      <button type="button" class="btn ghost" id="sheet-close">&larr; Edit</button>
+      <div class="sheet-heading">
+        <strong id="sheet-title">Preview</strong>
+        <span id="sheet-status" class="status"></span>
+      </div>
+      <button type="button" class="btn primary" id="sheet-download">Download</button>
+    </div>
+    <div id="sheet-warn" class="warn" hidden></div>
+    <div class="sheet-body" id="sheet-body" tabindex="-1">
+      <div id="sheet-pages" class="sheet-pages"></div>
+      <div id="sheet-msg" class="sheet-msg" role="status"></div>
+    </div>
+    <div class="sheet-zoom" role="group" aria-label="Zoom">
+      <button type="button" class="icon-btn" id="sheet-zoom-out" aria-label="Zoom out">&minus;</button>
+      <span id="sheet-zoom-label" aria-live="polite">100%</span>
+      <button type="button" class="icon-btn" id="sheet-zoom-in" aria-label="Zoom in">+</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <input type="file" id="file-import" accept="application/json,.json" hidden>
 

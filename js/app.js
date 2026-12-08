@@ -459,26 +459,35 @@
       if (blobUrl) { const old = blobUrl; setTimeout(() => URL.revokeObjectURL(old), 1500); }
       blobUrl = url;
     }
-    const size = state.pageSize === 'letter' ? 'US Letter' : 'A4';
-    let msg = res.pages + (res.pages === 1 ? ' page' : ' pages') + ' · ' + size;
-    if (res.scale < 1) msg += ' · shrunk to ' + Math.round(res.scale * 100) + '%';
-    if (res.pages > 1 && !state.fitOnePage) msg += ' · tip: tick “Shrink to fit on one page”';
-    setStatus(msg);
+    setStatus(statusText(res));
     showWarnings(res);
   }
 
   const setStatus = (t) => { $('#preview-status').textContent = t; };
 
-  function showWarnings(res) {
-    const box = $('#preview-warn');
+  function statusText(res, short) {
+    const size = state.pageSize === 'letter' ? 'US Letter' : 'A4';
+    let msg = res.pages + (res.pages === 1 ? ' page' : ' pages') + ' · ' + size;
+    if (res.scale < 1) msg += ' · shrunk to ' + Math.round(res.scale * 100) + '%';
+    if (!short && res.pages > 1 && !state.fitOnePage) msg += ' · tip: tick “Shrink to fit on one page”';
+    return msg;
+  }
+
+  function warningText(res) {
     const parts = [];
     if (res) {
       if (res.tooLong) parts.push('Too long for one page even at the smallest size. Trim a few rows or turn off a section.');
       if (res.report.unsupported.size) parts.push('Characters the PDF fonts can’t draw were replaced with “?”: ' + [...res.report.unsupported].slice(0, 12).join(' ') + '. Please use Latin letters (accents like é, ñ, ü are fine).');
       else if (res.report.simplified.size) parts.push('Some accents were simplified: ' + [...res.report.simplified].slice(0, 12).join(' ') + '.');
     }
-    box.hidden = !parts.length;
-    box.textContent = parts.join(' ');
+    return parts.join(' ');
+  }
+
+  function showWarnings(res) {
+    const box = $('#preview-warn');
+    const text = warningText(res);
+    box.hidden = !text;
+    box.textContent = text;
   }
 
   const fileName = () => {
@@ -508,6 +517,189 @@
     window.open(url, '_blank');
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
+
+  /* --------------------------------------------- full-screen preview (phones) */
+  /* The phone's own PDF viewer is unreliable (Chrome on Android downloads instead of showing),
+     so on phones the pages are drawn with pdf.js onto canvases inside a full-screen sheet.
+     pdf.js (about 2.7 MB) is only fetched the first time someone taps Preview. */
+
+  const sheet = {
+    el: $('#sheet'), body: $('#sheet-body'), pages: $('#sheet-pages'), msg: $('#sheet-msg'),
+    status: $('#sheet-status'), warn: $('#sheet-warn'), zoomLabel: $('#sheet-zoom-label'),
+    open: false, token: 0, renderId: 0, doc: null, loader: null, task: null, zoom: 1, lastFocus: null, lastRes: null
+  };
+  const ZOOMS = [1, 1.5, 2, 3];
+  let pdfjsPromise = null;
+
+  function loadPdfJs() {
+    if (!pdfjsPromise) {
+      const base = new URL('lib/pdfjs/', document.baseURI).href;
+      // new Function keeps older browsers that lack import() from failing to parse this whole file
+      pdfjsPromise = new Function('u', 'return import(u)')(base + 'pdf.min.mjs').then((lib) => {
+        lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
+        return { lib, base };
+      });
+      pdfjsPromise.catch(() => { pdfjsPromise = null; });
+    }
+    return pdfjsPromise;
+  }
+
+  /** Free the loaded PDF. Never throws: cleanup problems must not leave the page locked. */
+  function releaseLoader(loader) {
+    try {
+      const r = loader && loader.destroy && loader.destroy();
+      if (r && r.catch) r.catch(() => {});
+    } catch (e) { /* ignore */ }
+  }
+
+  function setSheetMessage(text, withFallback) {
+    sheet.msg.textContent = text;
+    sheet.msg.hidden = !text;
+    if (text && withFallback) {
+      const b = h('button', { type: 'button', class: 'btn', text: 'Open the PDF in a new tab' });
+      b.addEventListener('click', openInTab);
+      sheet.msg.append(h('div', { style: 'margin-top:12px' }, b));
+    }
+  }
+
+  function setBackground(on) {
+    document.querySelectorAll('.top, .layout, .mobile-bar').forEach((el) => { el.inert = on; });
+    document.documentElement.classList.toggle('sheet-open', on);
+  }
+
+  async function openSheet() {
+    if (desktop.matches) { openInTab(); return; }
+    const res = safeBuild();
+    if (!res) return;
+    if (res.empty) { toast('Nothing to preview yet. Fill in a few rows first.', true); return; }
+
+    sheet.lastFocus = document.activeElement;
+    sheet.open = true;
+    sheet.zoom = 1;
+    sheet.lastRes = res;
+    const token = ++sheet.token;
+    sheet.renderId++;
+    sheet.pages.textContent = '';
+    sheet.status.textContent = statusText(res, true);
+    const warn = warningText(res);
+    sheet.warn.hidden = !warn;
+    sheet.warn.textContent = warn;
+    updateZoomUi();
+    setSheetMessage('Building your preview…');
+    sheet.el.hidden = false;
+    setBackground(true);
+    sheet.body.scrollTop = 0;
+    try { history.pushState({ sheet: 1 }, ''); } catch (e) { /* ignore */ }
+    $('#sheet-close').focus();
+
+    try {
+      const { lib, base } = await loadPdfJs();
+      if (token !== sheet.token) return;
+      const data = new Uint8Array(res.pdf.output('arraybuffer'));
+      const loader = lib.getDocument({ data, standardFontDataUrl: base + 'standard_fonts/', isEvalSupported: false });
+      const doc = await loader.promise;
+      if (token !== sheet.token) { releaseLoader(loader); return; }
+      releaseLoader(sheet.loader);
+      sheet.doc = doc;
+      sheet.loader = loader;
+      setSheetMessage('');
+      await renderSheetPages();
+    } catch (err) {
+      if (token !== sheet.token) return;
+      console.error(err);
+      setSheetMessage('The preview could not be drawn here.', true);
+    }
+  }
+
+  function closeSheet(fromPop) {
+    if (!sheet.open) return;
+    sheet.open = false;
+    sheet.token++;
+    sheet.renderId++;
+    if (sheet.task) { try { sheet.task.cancel(); } catch (e) { /* ignore */ } sheet.task = null; }
+    sheet.el.hidden = true;
+    setBackground(false);
+    sheet.pages.textContent = '';
+    releaseLoader(sheet.loader);
+    sheet.loader = null;
+    sheet.doc = null;
+    if (!fromPop && history.state && history.state.sheet) history.back();
+    if (sheet.lastFocus && sheet.lastFocus.focus) sheet.lastFocus.focus({ preventScroll: true });
+  }
+
+  function updateZoomUi() {
+    sheet.zoomLabel.textContent = Math.round(sheet.zoom * 100) + '%';
+    $('#sheet-zoom-out').disabled = sheet.zoom <= ZOOMS[0];
+    $('#sheet-zoom-in').disabled = sheet.zoom >= ZOOMS[ZOOMS.length - 1];
+  }
+
+  /** Lay out blank, correctly sized pages first (so scrolling is stable), then paint them one by one. */
+  async function renderSheetPages() {
+    const doc = sheet.doc;
+    if (!doc) return;
+    const id = ++sheet.renderId;
+    if (sheet.task) { try { sheet.task.cancel(); } catch (e) { /* ignore */ } sheet.task = null; }
+
+    const body = sheet.body;
+    const ratioY = body.scrollHeight > body.clientHeight ? body.scrollTop / body.scrollHeight : 0;
+    const ratioX = body.scrollWidth > body.clientWidth ? body.scrollLeft / body.scrollWidth : 0;
+    const cssW = Math.min(body.clientWidth - 24, 900) * sheet.zoom;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+    const items = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      if (id !== sheet.renderId) return;
+      const v1 = page.getViewport({ scale: 1 });
+      const pxW = Math.min(cssW * dpr, 2400);
+      const vp = page.getViewport({ scale: pxW / v1.width });
+      const canvas = h('canvas', { class: 'sheet-page', role: 'img', 'aria-label': 'Page ' + i + ' of ' + doc.numPages });
+      canvas.width = Math.floor(vp.width);
+      canvas.height = Math.floor(vp.height);
+      canvas.style.width = cssW + 'px';
+      canvas.style.height = (cssW * v1.height / v1.width) + 'px';
+      items.push({ page, canvas, vp });
+    }
+    sheet.pages.replaceChildren(...items.map((x) => x.canvas));
+    body.scrollTop = ratioY * body.scrollHeight;
+    body.scrollLeft = ratioX * body.scrollWidth;
+
+    for (const it of items) {
+      if (id !== sheet.renderId) return;
+      sheet.task = it.page.render({ canvas: it.canvas, viewport: it.vp });
+      try { await sheet.task.promise; } catch (err) {
+        if (err && err.name === 'RenderingCancelledException') return;
+        throw err;
+      }
+    }
+    sheet.task = null;
+  }
+
+  let zoomTimer = null;
+  function stepZoom(dir) {
+    const i = ZOOMS.indexOf(sheet.zoom);
+    const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))];
+    if (next === sheet.zoom) return;
+    sheet.zoom = next;
+    updateZoomUi();
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(() => { renderSheetPages().catch((e) => console.error(e)); }, 120);
+  }
+
+  $('#sheet-close').addEventListener('click', () => closeSheet());
+  $('#sheet-zoom-in').addEventListener('click', () => stepZoom(1));
+  $('#sheet-zoom-out').addEventListener('click', () => stepZoom(-1));
+  $('#sheet-download').addEventListener('click', () => {
+    if (!state.profile.fullName.trim()) closeSheet(); // the missing-name hint is on the form
+    download();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.open) closeSheet(); });
+  window.addEventListener('popstate', () => { if (sheet.open) closeSheet(true); });
+  window.addEventListener('resize', () => {
+    if (!sheet.open || !sheet.doc) return;
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(() => { renderSheetPages().catch((e) => console.error(e)); }, 250);
+  });
 
   /* ------------------------------------------------------- top bar actions */
 
@@ -564,8 +756,9 @@
   });
 
   ['#btn-download', '#btn-download-2', '#btn-download-3'].forEach((s) => $(s).addEventListener('click', download));
-  ['#btn-open', '#btn-open-2'].forEach((s) => $(s).addEventListener('click', openInTab));
-  desktop.addEventListener('change', () => schedulePreview(0));
+  $('#btn-open').addEventListener('click', openInTab);
+  $('#btn-open-2').addEventListener('click', openSheet);
+  desktop.addEventListener('change', () => { if (desktop.matches) closeSheet(); schedulePreview(0); });
 
   /* ------------------------------------------------------------------ start */
 
