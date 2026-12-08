@@ -83,7 +83,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .field textarea { resize: vertical; min-height: 74px; line-height: 1.4; }
 .field input.invalid { border-color: var(--danger); background: #fff6f6; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .grid .full { grid-column: 1 / -1; }
 
 /* ---------- template picker ---------- */
@@ -107,7 +107,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #c9ccd6; cursor: pointer; padding: 0; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--brand); }
 .swatches input[type="color"] { width: 34px; height: 30px; padding: 0; border: 1px solid #cfd2db; border-radius: 8px; background: #fff; cursor: pointer; }
-.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
 .opt { display: flex; flex-direction: column; gap: 4px; }
 .opt > span { font-size: 12.5px; font-weight: 600; color: #3a3d46; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
@@ -142,7 +142,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .contact-links { margin-top: 12px; }
 .contact-links > h3 { margin: 0 0 6px; font-size: 12.5px; color: #3a3d46; }
 .link-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
-.link-row input { flex: 1; padding: 8px 10px; border: 1px solid #cfd2db; border-radius: 8px; }
+.link-row input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #cfd2db; border-radius: 8px; }
 
 /* ---------- preview ---------- */
 .preview { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 8px; min-width: 0; height: calc(100vh - 96px); }
@@ -163,10 +163,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .mobile-bar { display: none; }
 
 @media (max-width: 980px) {
-  .layout { grid-template-columns: 1fr; padding: 12px 12px 90px; }
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 90px; }
   .preview { display: none; }
   .brand p { display: none; }
-  .top { padding: 8px 12px; }
+  /* header scrolls away on phones so the form gets the whole screen */
+  .top { position: static; padding: 8px 12px; }
+  .top-actions { width: 100%; }
+  .top-actions .btn { flex: 1 1 auto; }
+  /* 16px+ text stops iOS Safari from zooming in when a field is tapped */
+  .field input, .field textarea, .field select, .opt select, .link-row input { font-size: 16px; }
   .top .primary { display: none; }
   .mobile-bar {
     display: flex; gap: 10px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: 10px 12px;
@@ -176,6 +181,24 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .toast { bottom: 80px; }
 }
 @media (max-width: 520px) {
-  .grid, .opts { grid-template-columns: 1fr; }
+  .grid, .opts { grid-template-columns: minmax(0, 1fr); }
+  .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* finger-sized tap targets on touch screens */
+@media (pointer: coarse) {
+  .btn { min-height: 44px; }
+  .btn.small { min-height: 40px; padding: 8px 14px; }
+  .icon-btn { width: 40px; height: 40px; font-size: 15px; }
+  .row-tools { gap: 6px; }
+  .link-row .icon-btn { flex: none; }
+  .swatches { gap: 10px; }
+  .swatch { width: 40px; height: 40px; }
+  .swatches input[type="color"] { width: 44px; height: 40px; }
+  .chips { gap: 10px; }
+  .chip span { padding: 10px 14px; }
+  .check { min-height: 44px; }
+  .check input { width: 22px; height: 22px; }
+  .menu-list button { padding: 12px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
